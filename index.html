@@ -4,6 +4,13 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
 <title>角栓スポッ</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#3a2018">
+<link rel="icon" href="icon-192.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="角栓スポッ">
 <meta name="claude:search" content="スマホで遊ぶパチンコ・オリパ風の角栓抜き確率ゲーム。指の横（利き手で左右を選べる）に出る照準やピンセットで角栓をつまみ、指を上にスライドして引き抜く。画面の左右の端に指を置くと肌が横にスクロールし、ゲーム中に右手・左手とピンセットの有無を切り替えられる。小さいほど抜けやすく、大物はリーチとカットインの激アツ演出つき。小さい角栓を抜くほど大物チャンスのゲージが貯まり、ちぎれると0に戻る。大当たりでレアカードめくりと虹色の演出。肌を斜めから見下ろす視点で、抜けた跡には立体的な黒い空洞の毛穴が残る。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -1243,6 +1250,12 @@ async function start(d){
   requestAnimationFrame(t=>{last=t;frame(t)});
 }
 window.claude?.hot?.ready?window.claude.hot.ready(start):start(window.claude?.hot?.data??{});
+}
+</script>
+<script>
+// installable app: offline cache, only when this page is the whole window (not inside another page)
+if('serviceWorker' in navigator&&window.top===window&&location.protocol==='https:'){
+  addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
 }
 </script>
 </body>
