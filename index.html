@@ -528,9 +528,13 @@ sfx.peelStop=()=>{if(peelSrc&&ac){peelSrc.g.gain.setTargetAtTime(0,ac.currentTim
 function buzz(ms){try{navigator.vibrate&&navigator.vibrate(ms)}catch(e){}}
 
 /* ---------- lottery ---------- */
+// prize tier: 2=大当たり(big) 1=中当たり 0=小当たり. Each tear drops it one step: 大→中→小
+function baseTier(q){return q.size>=BIG?2:q.size>.4?1:0}
+function tier(q){return Math.max(0,baseTier(q)-(q.torn||0))}
+function esz(q){const t=tier(q);return t===baseTier(q)?q.size:t===1?.5:.15} // size the lottery/pull/score use
 function chance(q){
-  if(q.size>=BIG)return bigChance();
-  return clamp(1.04-q.size*.42+(kakuhen>0?.1:0),.75,.99); // small ≈99%, medium ≈80%
+  if(tier(q)===2)return bigChance();
+  return clamp(1.04-esz(q)*.42+(kakuhen>0?.1:0),.75,.99); // small ≈99%, medium ≈80%
 }
 function wpick(w){let r=Math.random()*w.reduce((a,b)=>a+b,0);for(let i=0;i<w.length;i++){if((r-=w[i])<0)return i}return 0}
 function pickTrust(win,small){
@@ -565,7 +569,7 @@ function pickAt(x,y,r){
   }
   return q;
 }
-function pullLen(q){return(q.size<.25?55:55+q.size*80)*S}
+function pullLen(q){const z=esz(q);return(z<.25?55:55+z*80)*S}
 function grabIt(q){aim.used=q;aim.grab={q,fx0:aim.fx,fy0:aim.fy,max:0,tick:0};buzz(8)}
 function deliver(g,d){ // d px of fresh upward slide
   if(R&&R.q===g.q){if(!R.done&&R.t>=RT.cut)R.pk=(R.pk||0)+d/(75*S)}
@@ -590,8 +594,8 @@ function engage(q){ // first grab of a plug: the lottery is drawn now, the pulli
   const win=Math.random()<chance(q);
   if(kakuhen>0){kakuhen--;hud()}
   sfx.tap();buzz(6);
-  if(q.size>=BIG){startReach(q,win);return}
-  const ch=q.size>.38&&Math.random()<(win?.22:.1);
+  if(tier(q)===2){startReach(q,win);return}
+  const ch=tier(q)===1&&Math.random()<(win?.22:.1);
   q.state='spin';q.p=0;q.spin={win,t:0,k:0,len:pullLen(q),trust:ch?pickTrust(win,true):-1,tearP:rnd(.55,1.15)};
 }
 cv.addEventListener('pointerdown',e=>{
@@ -665,7 +669,7 @@ function drawAim(){
     const d=Math.hypot(tx-aim.fx,ty-aim.fy)||1;ctx.beginPath();ctx.moveTo(aim.fx+(tx-aim.fx)/d*20*S,aim.fy+(ty-aim.fy)/d*20*S);ctx.lineTo(tx-(tx-aim.fx)/d*14*S,ty-(ty-aim.fy)/d*14*S);ctx.stroke();ctx.setLineDash([])}
   if(q){
     const a=pos(q),r=Math.max(rad(q)*2,13*S),pul=g?1:1+.08*Math.sin(now/90);
-    ctx.lineWidth=(g?3.5:2.5)*S;ctx.strokeStyle=g?'#7dff9a':q.size>=BIG?'#ffd23a':'#35c8ff';ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=6;
+    ctx.lineWidth=(g?3.5:2.5)*S;ctx.strokeStyle=g?'#7dff9a':tier(q)===2?'#ffd23a':tier(q)===1?'#ffb35a':'#35c8ff';ctx.shadowColor='rgba(0,0,0,.6)';ctx.shadowBlur=6;
     ctx.beginPath();ctx.ellipse(a.x,a.y,r*pul,r*pul*TILT,0,0,TAU);ctx.stroke();ctx.shadowBlur=0;
   }else if(!ctl.tw){
     ctx.lineWidth=2*S;ctx.strokeStyle='rgba(255,255,255,.8)';ctx.beginPath();ctx.arc(tx,ty,9*S,0,TAU);ctx.stroke();
@@ -688,13 +692,13 @@ function plugSize(q){
 function extract(q){
   const a=pos(q);combo++;got++;st.hits++;
   if(charge<CH_MAX){charge++;gauge('up')}
-  const gain=Math.round((30+q.size*260)*(1+Math.min(combo-1,20)*.1)*(kakuhen>0?2:1));score+=gain;
+  const gain=Math.round((30+esz(q)*260)*(1+Math.min(combo-1,20)*.1)*(kakuhen>0?2:1));score+=gain;
   q.state='done';q.doneAt=now;q.broken=false;q.spin=null;q.p=0;
   st.longest=Math.max(st.longest,q.lenMM);
   launch(q);
   splash(a.x,a.y,10,'rgba(252,242,212,.95)');
   sfx.pop(q.size);sfx.coin(combo);buzz(18);shake=Math.max(shake,.08);
-  if(q.size>.4){ // 中当たり: a modest gold pop, nothing like the jackpot
+  if(tier(q)===1){ // 中当たり: a modest gold pop, nothing like the jackpot
     say('中当たり!',a.x,a.y-70*S,'#ffd23a',26,1.1);splash(a.x,a.y,18,'rgba(255,214,90,.95)',300);confetti(16,a.x,a.y,true);flash=Math.max(flash,.18);sfx.coin(combo+5);buzz([18,20,30]);
   }
   say('スポッ！',a.x,a.y-46*S,'#ffffff',30);
@@ -709,7 +713,9 @@ function miss(q,big){
   const f=rnd(.5,.78);
   frags.push({im,crop:vis*f,x:a.x,y:a.y-h+h*f/2,w,h:h*f,rot:q.lean*.6,vr:rnd(-9,9),vx:rnd(-160,160)*S,vy:-rnd(160,320)*S*(big?1.3:1),t:0,jag:Array.from({length:7},()=>rnd(.05,.2))});
   splash(a.x,a.y-h*(1-f),big?16:7,'rgba(246,234,198,.95)',big?260:160);
+  const was=tier(q);
   q.p=q.p*(1-f);q.torn=Math.min(3,(q.torn||0)+1);
+  if(tier(q)<was)say(was===2?'大当たり → 中当たりに格下げ…':'中当たり → 小当たりに格下げ…',a.x,a.y-(big?82:62)*S,'#ff9d7a',big?17:15,1.5);
   q.state='retract';q.spin=null;q.red=Math.min(1,q.red+(big?.4:.15));
   sfx.miss();sfx.packPop();buzz(big?[20,30,60]:30);shake=Math.max(shake,big?.25:.06);
   if(big)say('ブチッ…ちぎれた',a.x,a.y-50*S,'#c9d3e6',30);
@@ -1028,9 +1034,9 @@ function drawTexts(dt){
     t.t+=dt;const k=t.t/t.life,pop=t.t<.12?.6+t.t/.12*.5:1.1-Math.min(.1,t.t-.12);
     ctx.globalAlpha=clamp(1.4-k*1.4,0,1);
     ctx.font=Math.round(t.size*pop)+'px "Dela Gothic One",system-ui,sans-serif';
-    const y=t.y-k*34*S;
-    ctx.lineWidth=Math.max(4,t.size*.16);ctx.strokeStyle='#3a140b';ctx.strokeText(t.s,t.x,y);
-    ctx.fillStyle=t.c;ctx.fillText(t.s,t.x,y);
+    const y=t.y-k*34*S,hw=ctx.measureText(t.s).width/2+6*S,x=hw*2<W?clamp(t.x,hw,W-hw):W/2; // keep words on screen near the edges
+    ctx.lineWidth=Math.max(4,t.size*.16);ctx.strokeStyle='#3a140b';ctx.strokeText(t.s,x,y);
+    ctx.fillStyle=t.c;ctx.fillText(t.s,x,y);
   }
   ctx.globalAlpha=1;texts=texts.filter(t=>t.t<t.life);
 }
