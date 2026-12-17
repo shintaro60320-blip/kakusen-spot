@@ -26,7 +26,9 @@ canvas{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:b
 #kk{background:linear-gradient(90deg,#ff3b3b,#ffb020,#3bd16f,#3b8bff,#b04bff,#ff3b3b);background-size:200% 100%;animation:rb 1.2s linear infinite;color:#fff;text-shadow:0 1px 2px rgba(0,0,0,.6)}
 @keyframes rb{to{background-position:200% 0}}
 #gauge{position:fixed;left:10px;right:10px;top:calc(env(safe-area-inset-top) + 52px);height:24px;border-radius:999px;background:rgba(34,14,9,.72);overflow:hidden;pointer-events:none;box-shadow:inset 0 1px 3px rgba(0,0,0,.5)}
-#gFill{position:absolute;left:0;top:0;bottom:0;width:0;background:linear-gradient(90deg,#35c8ff,#ffd23a 60%,#ff3b6b);transition:width .3s}
+#gFill{position:absolute;left:0;top:0;bottom:0;width:0;background-color:#2f8bff;background-image:linear-gradient(180deg,rgba(255,255,255,.38),rgba(255,255,255,0) 55%,rgba(0,0,0,.18));transition:width .3s,background-color .4s}
+#gauge.max #gFill{animation:gm .6s ease-in-out infinite alternate}
+@keyframes gm{to{filter:brightness(1.35);box-shadow:0 0 14px #ff2a3d}}
 #gTxt{position:relative;display:block;text-align:center;font:13px/24px "Dela Gothic One",system-ui,sans-serif;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000}
 #gauge.up{animation:gu .35s}#gauge.reset{animation:gr .7s}
 @keyframes gu{40%{box-shadow:0 0 0 3px #ffd23a,0 0 18px #ffd23a}}
@@ -226,7 +228,11 @@ function newStage(){
 }
 function bigChance(){return Math.min(.75,.05+charge*.018+(kakuhen>0?.15:0))}
 function gauge(kind){
-  $('gFill').style.width=(charge/CH_MAX*100)+'%';
+  const k=charge/CH_MAX;$('gFill').style.width=(k*100)+'%';
+  // colour by how full it is: blue → yellow → green → red (red = hottest)
+  // (zones, not a blend: green and red mixed together turn muddy brown)
+  $('gFill').style.backgroundColor=k<.25?'#2f8bff':k<.5?'#ffd23a':k<.75?'#3bd16f':'#ff2a3d';
+  $('gauge').classList.toggle('max',charge>=CH_MAX);
   $('gTxt').textContent=(charge>=CH_MAX?'大物チャンス MAX ':'大物チャンス ')+Math.round(bigChance()*100)+'%';
   if(kind){const g=$('gauge');g.classList.remove('up','reset');void g.offsetWidth;g.classList.add(kind)}
 }
@@ -934,26 +940,40 @@ function drawHole(q,a,r){
   const T=TILT,age=(now-q.doneAt)/1000;
   const red=.1+.25*Math.exp(-age/.9)+q.red*.15,open=1+.45*Math.exp(-age*5);
   eg(a.x,a.y,r*3,r*3*T,[[0,'rgba(205,82,72,'+red+')'],[.6,'rgba(205,82,72,'+(red*.4)+')'],[1,'rgba(205,82,72,0)']]);
-  const rx=r*1.05*open,ry=rx*T*(.92+.08*q.ar);
+  const rx=r*1.18*open,ry=rx*T*(.92+.08*q.ar);
   // raised lip around the hole
   eg(a.x,a.y,rx*1.75,ry*1.75,[[.5,'rgba(196,100,86,.45)'],[1,'rgba(196,100,86,0)']]);
   ell('rgba(255,226,210,.22)',a.x,a.y-ry*.25,rx*1.32,ry*1.32);
   ctx.save();ctx.beginPath();ctx.ellipse(a.x,a.y,rx,ry,0,0,TAU);ctx.clip();
-  // far inner wall: visible because we look in at an angle
-  const wg=ctx.createLinearGradient(0,a.y-ry,0,a.y+ry);
-  wg.addColorStop(0,'#c9796a');wg.addColorStop(.22,'#8a3a2c');wg.addColorStop(.5,'#3a0f08');wg.addColorStop(.8,'#0d0201');
-  ctx.fillStyle=wg;ctx.fillRect(a.x-rx,a.y-ry,rx*2,ry*2);
-  // the shaft going down: pitch black
-  const d=ry*(.55+.3*Math.min(1,q.lenMM/3));
-  ctx.fillStyle=rg(a.x,a.y+d,0,a.x,a.y+d,rx*.95,[[0,'#000'],[.75,'#020000'],[1,'rgba(20,4,2,.9)']]);
-  ctx.beginPath();ctx.ellipse(a.x,a.y+d,rx*.9,ry*.95,0,0,TAU);ctx.fill();
-  // wet sheen on the far wall
-  ctx.strokeStyle='rgba(255,215,200,'+(.35+.25*Math.exp(-age))+')';ctx.lineWidth=Math.max(1,r*.1);
-  ctx.beginPath();ctx.ellipse(a.x,a.y+ry*.12,rx*.72,ry*.7,0,3.6,5.6);ctx.stroke();
+  // the pore is a tube through thick skin: looking in at an angle we see its far wall,
+  // ring after ring going down, getting darker and narrower, never a sudden black void
+  const deep=ry*(1.5+.6*Math.min(1,q.lenMM/3)),N=Math.max(8,Math.min(22,Math.round(r*.9)));
+  const C0=[198,130,112],C1=[146,70,55],C2=[78,27,19],C3=[24,7,5];
+  const mix=(t)=>{const [A,B,u]=t<.35?[C0,C1,t/.35]:t<.7?[C1,C2,(t-.35)/.35]:[C2,C3,(t-.7)/.3];return A.map((v,i)=>Math.round(v+(B[i]-v)*u))};
+  ctx.fillStyle='rgb('+C0+')';ctx.fillRect(a.x-rx,a.y-ry,rx*2,ry*2);
+  for(let i=1;i<=N;i++){
+    const t=i/N,cy=a.y+deep*t,sx=rx*(1-.42*t),sy=ry*(1-.42*t),c=mix(t),c2=mix(Math.min(1,t+.05));
+    // each ring: lit at its far (upper) edge, shaded toward the centre
+    ctx.fillStyle=rg(a.x,cy-sy*.55,0,a.x,cy,Math.max(sx,sy),[[0,'rgb('+c2+')'],[1,'rgb('+c+')']]);
+    ctx.beginPath();ctx.ellipse(a.x,cy,sx,sy,0,0,TAU);ctx.fill();
+  }
+  // bottom of the shaft: deep reddish brown, not pure black
+  const by=a.y+deep*1.05,bx=rx*.56,bry=ry*.56;
+  ctx.fillStyle=rg(a.x,by,0,a.x,by,bx,[[0,'rgba(14,4,3,.95)'],[.6,'rgba(28,9,6,.9)'],[1,'rgba(40,13,9,0)']]);
+  ctx.beginPath();ctx.ellipse(a.x,by,bx,bry,0,0,TAU);ctx.fill();
+  // shadow under the far lip, and moist sheen on the far wall
+  ctx.fillStyle=rg(a.x,a.y-ry,0,a.x,a.y-ry,rx,[[0,'rgba(60,18,10,.35)'],[1,'rgba(60,18,10,0)']]);ctx.fillRect(a.x-rx,a.y-ry,rx*2,ry);
+  const wet=.3+.25*Math.exp(-age);
+  ctx.strokeStyle='rgba(255,226,212,'+wet+')';ctx.lineWidth=Math.max(1,r*.09);
+  ctx.beginPath();ctx.ellipse(a.x,a.y+ry*.18,rx*.8,ry*.78,0,3.75,5.5);ctx.stroke();
+  ctx.strokeStyle='rgba(255,226,212,'+(wet*.55)+')';ctx.lineWidth=Math.max(.8,r*.06);
+  ctx.beginPath();ctx.ellipse(a.x,a.y+ry*.55,rx*.66,ry*.64,0,3.9,5.3);ctx.stroke();
   ctx.restore();
   // near rim: the skin edge facing us catches light
-  ctx.strokeStyle='rgba(255,225,210,.55)';ctx.lineWidth=Math.max(1.2,r*.16);
-  ctx.beginPath();ctx.ellipse(a.x,a.y,rx*1.02,ry*1.04,0,.2,Math.PI-.2);ctx.stroke();
+  ctx.strokeStyle='rgba(176,92,76,.4)';ctx.lineWidth=Math.max(1.4,r*.2);
+  ctx.beginPath();ctx.ellipse(a.x,a.y-ry*.04,rx*.98,ry*.96,0,.15,Math.PI-.15);ctx.stroke();
+  ctx.strokeStyle='rgba(255,228,214,.6)';ctx.lineWidth=Math.max(1.2,r*.14);
+  ctx.beginPath();ctx.ellipse(a.x,a.y+ry*.04,rx*1.03,ry*1.06,0,.25,Math.PI-.25);ctx.stroke();
   ctx.strokeStyle='rgba(70,20,12,.45)';ctx.lineWidth=Math.max(1,r*.08);
   ctx.beginPath();ctx.ellipse(a.x,a.y,rx,ry,0,Math.PI+.15,TAU-.15);ctx.stroke();
 }
@@ -1109,7 +1129,7 @@ function drawReach(r){
   else if(r.done&&r.win){if(r.out)bigText('スポォン!!',W/2,sp.y<H/2?sp.y+R0+44*S:sp.y-R0-44*S,44*S,'#ffffff',outBack((r.t-r.endAt-.55)/.25))}
   else if(r.wait||!r.done&&r.t>RT.cut&&(r.pk||0)<.04)bigText(r.wait?'つまんで上に引っぱれ！':'↑ 上にスライド！',W/2,sp.y<H/2?sp.y+R0+40*S:sp.y-R0-40*S,26*S,'#ffffff',1+.06*Math.sin(now/120));
   else if(!r.done&&r.t>RT.cut)bigText('抜けろ…！',W/2,sp.y<H/2?sp.y+R0+40*S:sp.y-R0-40*S,30*S,tc==='rainbow'?'rainbow':tc,1+.05*Math.sin(now/40));
-  else bigText('ちぎれた…',W/2,H*.45,48*S,'#9fb3d1',outBack((r.t-r.endAt)/.3));
+  else if(r.done&&!r.win)bigText('ちぎれた…',W/2,H*.45,48*S,'#9fb3d1',outBack((r.t-r.endAt)/.3)); // only once it has really torn
   ctx.globalAlpha=1;
   drawCutin(r);
 }

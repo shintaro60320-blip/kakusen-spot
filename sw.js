@@ -1,6 +1,6 @@
 // 角栓スポッ: keeps the game playable offline once installed.
 // Page: network first (so updates arrive), files: cache first. Bump VER when files change.
-const VER = 'kakusen-v1';
+const VER = 'kakusen-v2';
 const FILES = [
   './', 'index.html', 'manifest.webmanifest',
   'skin.jpg', 'plug-long-ivory.png', 'plug-thick-ivory.png', 'plug-thin-ivory.png',
